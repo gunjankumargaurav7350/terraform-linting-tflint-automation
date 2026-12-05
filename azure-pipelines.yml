@@ -1,0 +1,18 @@
+trigger:
+  branches:
+    include: [main]
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+steps:
+  - script: |
+      terraform -chdir=terraform fmt -check -recursive
+      terraform -chdir=terraform init -backend=false
+      terraform -chdir=terraform validate
+    displayName: Terraform Format & Validate
+  - script: |
+      curl -s https://raw.githubusercontent.com/terraform-linters/tflint/master/install_linux.sh | bash
+      tflint --init --config "$(pwd)/.tflint.hcl"
+      tflint --recursive --config "$(pwd)/.tflint.hcl"
+    displayName: Run TFLint Recursive
