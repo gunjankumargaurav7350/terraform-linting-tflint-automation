@@ -1,44 +1,12 @@
-# High-Level Design (HLD) — Terraform Linting Automation with TFLint
+# High-Level Design — Terraform Linting (TFLint)
 
-## 1. Objective & Scope
-Standardize Terraform code quality, naming conventions, typed/documented contracts, and Azure-specific SKU/region correctness using `tflint` and `tflint-ruleset-azurerm`.
+## Objective
+`terraform validate` only checks HCL syntax and internal type consistency — it won't catch invalid Azure VM/SKU names, missing variable descriptions, inconsistent `camelCase` naming, or unused local variables. This repository pairs `terraform validate` with TFLint's `recommended` preset and `tflint-ruleset-azurerm` to enforce standards across both root and module directories.
 
-## 2. Architecture & Flow Diagram
-<p align="center">
-  <img src="./architecture-pipeline-flow.svg" alt="Terraform Linting Automation with TFLint HLD &amp; Pipeline Flow" width="100%" />
-</p>
+## Architecture Diagram
+![Architecture & Pipeline Flow](./architecture-pipeline-flow.svg)
 
-```mermaid
-flowchart LR
-    MOD["Root Terraform + Child Modules"] --> FMT["terraform fmt -check -recursive"]
-    FMT --> VAL["terraform validate"]
-    VAL --> INIT["tflint --init (Load azurerm 0.27.0 plugin)"]
-    INIT --> LINT["tflint --recursive (Enforce snake_case, docs, types)"]
-    LINT --> GATE{"0 Warnings/Errors?"}
-    GATE -- "Yes" --> OK["Lint Gate Passed"]
-    GATE -- "No" --> FIX["Return Annotated Lint Errors"]
-```
-
-## 3. Actors & System Components
-- **Terraform Author**
-- **Pre-Commit Hooks**
-- **TFLint CLI + Azurerm Plugin**
-- **CI/CD Lint Gate**
-
-## 4. Security, Identity & Trust Boundaries
-- Uses `.tflint.hcl` at repository root with `call_module_type = "local"` and `azurerm` ruleset v0.27.0.
-- Enforces `snake_case` naming, documented variables/outputs, typed variables, and zero unused declarations.
-- Uses absolute config path (`Resolve-Path` / `$(pwd)/.tflint.hcl`) during `--recursive` scans across root and child modules.
-
-## 5. CI/CD Pipeline Design
-```mermaid
-flowchart LR
-    T["Trigger: Push / PR"] --> S1["Setup Terraform 1.14.7 & TFLint v0.54.0"]
-    S1 --> S2["terraform fmt -check -recursive && validate"]
-    S2 --> S3["tflint --init && tflint --recursive --config $(pwd)/.tflint.hcl"]
-```
-
-## 6. Non-Functional Requirements & Reliability
-- **Idempotency:** All Terraform modules and dry-run/validation scripts can be re-executed safely without side effects.
-- **Auditability:** Every CI/CD execution logs exit codes, diff summaries, and policy checks in GitHub Actions (`.github/workflows/tflint.yml`) and Azure DevOps (`azure-pipelines.yml`).
-- **Portability:** Validated across Linux CI runners (`ubuntu-latest`) and Windows workstations (`PowerShell` + `Git Bash`).
+## Key Design Decisions
+1. **Recursive Enforcement (`tflint --recursive`):** Child modules under `terraform/modules/*` must obey the exact same variable/output documentation and `snake_case` naming rules as root configurations.
+2. **Absolute Config Resolution:** Both CI workflows and helper scripts pass `$(pwd)/.tflint.hcl` (Bash) or `(Resolve-Path $Config).Path` (PowerShell) so `--recursive` cleanly applies the root `.tflint.hcl` inside nested module folders.
+3. **Shift-Left Pre-Commit:** `.pre-commit-config.yaml` mirrors the CI pipeline locally (`terraform_fmt`, `terraform_validate`, `terraform_tflint`).
