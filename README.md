@@ -42,13 +42,51 @@ flowchart LR
     REC --> OK["Zero Lint Errors -> Merge Allowed"]
 ```
 
-## Running Locally
+## Step-by-Step Execution Guide
 
-```powershell
-./scripts/Run-Tflint.ps1
-```
+### Prerequisites
+- **Terraform** `>= 1.6.0`
+- **TFLint** `>= 0.50` (configured via [.tflint.hcl](./.tflint.hcl) with `tflint-ruleset-azurerm`)
+- **PowerShell** `7+` / `5.1` (or **Bash** `4+`) and optional **pre-commit**
 
-> **Gotcha:** When running `tflint --recursive --config ...`, TFLint evaluates relative `--config` paths inside *each subdirectory*, which fails on `./.tflint.hcl`. Both `Run-Tflint.ps1` and `run-tflint.sh` resolve an absolute path (`Resolve-Path` / `$(pwd)/.tflint.hcl`) automatically.
+### Execution Steps
+
+1. **Clone the repository**
+   ```bash
+   git clone https://github.com/gunjankumargaurav7350/terraform-linting-tflint-automation.git
+   cd terraform-linting-tflint-automation
+   ```
+
+2. **Format, initialize, and validate Parent + Child modules**
+   ```bash
+   terraform -chdir=terraform fmt -check -recursive
+   terraform -chdir=terraform init -backend=false
+   terraform -chdir=terraform validate
+   ```
+
+3. **Initialize TFLint plugins and lint recursively across Parent & Child modules**
+   ```powershell
+   ./scripts/Run-Tflint.ps1 -Config "./.tflint.hcl"
+   ```
+   *(Or on Linux/macOS: `bash scripts/run-tflint.sh`)*
+
+4. **(Optional) Enable local git pre-commit hooks**
+   ```bash
+   pre-commit install
+   pre-commit run --all-files
+   ```
+
+5. **Apply verified modules to Azure & Teardown**
+   ```bash
+   az login
+   terraform -chdir=terraform plan -out=tfplan
+   terraform -chdir=terraform apply tfplan
+   # Clean up when done:
+   terraform -chdir=terraform destroy
+   ```
+
+6. **CI/CD Linting**
+   - Automated checks run in [.github/workflows/tflint.yml](./.github/workflows/tflint.yml) and [azure-pipelines.yml](./azure-pipelines.yml).
 
 ### Module Layout
 
