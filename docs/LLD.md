@@ -1,25 +1,24 @@
-# Low-Level Design — Terraform Linting (TFLint)
+# Low-Level Design — Terraform Linting Automation (TFLint)
 
-## Enabled Rules (`.tflint.hcl`)
-| Rule / Plugin | Setting | Purpose |
+## Parent Input Maps (`terraform/variables.tf`)
+- `var.resource_groups`, `var.storage_accounts`, `var.virtual_networks`, `var.virtual_machines` (`map(object(...))`)
+
+## Child Module Inventory (`terraform/modules/`)
+| Child Module | Resources Provisioned | Key Outputs |
 | :--- | :--- | :--- |
-| `plugin "terraform"` | `preset = "recommended"` | Core Terraform best practices (version pins, deprecated syntax) |
-| `plugin "azurerm"` | `version = "0.27.0"` | Provider-specific Azure region, SKU, and naming checks |
-| `terraform_naming_convention` | `format = "snake_case"` | Consistent resource/variable/output naming |
-| `terraform_documented_variables` | `enabled = true` | Requires `description` on every input variable |
-| `terraform_documented_outputs` | `enabled = true` | Requires `description` on every output |
-| `terraform_typed_variables` | `enabled = true` | Requires explicit `type` on every variable |
-| `terraform_unused_declarations` | `enabled = true` | Flags dead locals, variables, or data sources |
+| `modules/resource_group` | `azurerm_resource_group` | `id`, `name`, `location` |
+| `modules/storage_account` | `azurerm_storage_account`, `azurerm_storage_container` | `id`, `container_ids` |
+| `modules/network` | `azurerm_virtual_network`, `azurerm_subnet` | `vnet_id`, `subnet_ids` |
+| `modules/linux_vm` | `azurerm_network_interface`, `azurerm_linux_virtual_machine` (`Standard_D2s_v5`, Ubuntu 22.04 LTS Gen2) | `vm_id`, `private_ip_address` |
 
+## Execution & Provisioning Sequence
 ```mermaid
 sequenceDiagram
     autonumber
-    participant CI as tflint.yml Workflow
+    participant CI as tflint.yml
     participant TF as Terraform CLI
-    participant TL as TFLint v0.54+
+    participant TL as TFLint Recursive
     CI->>TF: fmt -check -recursive && init -backend=false && validate
-    CI->>TL: tflint --init --config <abs>/.tflint.hcl
-    CI->>TL: tflint --recursive --config <abs>/.tflint.hcl
-    TL->>TL: Lint terraform/ and terraform/modules/resource_group/
-    TL-->>CI: Exit 0 (0 issues)
+    CI->>TL: tflint --init && tflint --recursive
+    TL-->>CI: Parent + 4 child modules pass azurerm & naming rules
 ```

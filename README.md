@@ -18,12 +18,12 @@ Enforces consistent Terraform conventions across root stacks and child modules u
 │   ├── Run-Tflint.ps1
 │   └── run-tflint.sh
 └── terraform/
+    ├── modules/              # Child modules (called via for_each + map)
+    │   ├── linux_vm/
+    │   ├── network/
+    │   ├── resource_group/
+    │   └── storage_account/
     ├── main.tf
-    ├── modules/resource_group/
-    │   ├── main.tf
-    │   ├── outputs.tf
-    │   ├── variables.tf
-    │   └── versions.tf
     ├── outputs.tf
     ├── variables.tf
     └── versions.tf
@@ -49,6 +49,10 @@ flowchart LR
 ```
 
 > **Gotcha:** When running `tflint --recursive --config ...`, TFLint evaluates relative `--config` paths inside *each subdirectory*, which fails on `./.tflint.hcl`. Both `Run-Tflint.ps1` and `run-tflint.sh` resolve an absolute path (`Resolve-Path` / `$(pwd)/.tflint.hcl`) automatically.
+
+### Module Layout
+
+`terraform/` acts as the **Parent module**, wiring `map(object(...))` inputs via `for_each` to child modules under `terraform/modules/` (`linux_vm`, `network`, `resource_group`, `storage_account`). Compute workloads under `modules/linux_vm` default to `Canonical / 0001-com-ubuntu-server-jammy / 22_04-lts-gen2 / latest` on `Standard_D2s_v5` for consistent multi-region image availability.
 
 ## Design Docs
 - [High-Level Design (HLD)](./docs/HLD.md)

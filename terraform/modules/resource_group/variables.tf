@@ -1,6 +1,6 @@
 variable "name" {
   type        = string
-  description = "Name of the Azure Resource Group."
+  description = "Azure Resource Group name."
 }
 
 variable "location" {

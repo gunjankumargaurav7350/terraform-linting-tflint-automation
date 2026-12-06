@@ -1,12 +1,21 @@
-# High-Level Design — Terraform Linting (TFLint)
+# High-Level Design — Terraform Linting Automation (TFLint)
 
-## Objective
-`terraform validate` only checks HCL syntax and internal type consistency — it won't catch invalid Azure VM/SKU names, missing variable descriptions, inconsistent `camelCase` naming, or unused local variables. This repository pairs `terraform validate` with TFLint's `recommended` preset and `tflint-ruleset-azurerm` to enforce standards across both root and module directories.
+## Overview
+Recursive TFLint enforcement (`recommended` preset + `azurerm` plugin) across Parent and all 4 Child Modules (`resource_group`, `storage_account`, `network`, `linux_vm`).
 
-## Architecture Diagram
-![Architecture & Pipeline Flow](./architecture-pipeline-flow.svg)
+## Parent & Child Module Architecture
+The root `terraform/` directory acts strictly as the **Parent (Composition) Layer**, iterating over typed `map(object(...))` input variables using `for_each` to invoke focused **Child Modules** under `terraform/modules/`.
 
-## Key Design Decisions
-1. **Recursive Enforcement (`tflint --recursive`):** Child modules under `terraform/modules/*` must obey the exact same variable/output documentation and `snake_case` naming rules as root configurations.
-2. **Absolute Config Resolution:** Both CI workflows and helper scripts pass `$(pwd)/.tflint.hcl` (Bash) or `(Resolve-Path $Config).Path` (PowerShell) so `--recursive` cleanly applies the root `.tflint.hcl` inside nested module folders.
-3. **Shift-Left Pre-Commit:** `.pre-commit-config.yaml` mirrors the CI pipeline locally (`terraform_fmt`, `terraform_validate`, `terraform_tflint`).
+```mermaid
+flowchart LR
+    P["Parent (terraform/)"] -->|"for_each"| RG["modules/resource_group"]
+    P -->|"for_each"| ST["modules/storage_account"]
+    P -->|"for_each"| NET["modules/network"]
+    P -->|"for_each"| VM["modules/linux_vm"]
+    P --> TL["tflint --recursive --config <abs>/.tflint.hcl"]
+```
+
+## Why Parent/Child Modules with `for_each` + `map`?
+1. **No Index-Shift Destruction:** Unlike `count`, removing a middle key from a `map(object(...))` only destroys that specific resource key without cascading replacements across sibling resources.
+2. **Clear Ownership Boundaries:** Child modules own single-domain Azure resources and validation constraints, while the Parent layer wires cross-module dependencies (e.g., passing `module.resource_groups[each.value.rg_key].name` or `module.networks[each.value.vnet_key].subnet_ids`).
+3. **Cross-Region VM Image Safety:** Where Linux VMs are provisioned, child module `modules/linux_vm` uses the verified multi-region Marketplace image `Canonical / 0001-com-ubuntu-server-jammy / 22_04-lts-gen2 / latest` on `Standard_D2s_v5`, ensuring availability across regions regardless of cost tier.
